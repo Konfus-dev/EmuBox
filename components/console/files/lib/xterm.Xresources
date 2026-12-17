@@ -1,0 +1,13 @@
+! The Terminal and Claude apps' xterm, made to behave like a normal app. emubox-app points
+! XENVIRONMENT here, so every xterm it starts reads this.
+! xterm cannot copy only when text is selected, so selecting text copies it and Ctrl+C stays
+! "stop the running command" (the Y button).
+XTerm*VT100.selectToClipboard: true
+XTerm*VT100.alternateScroll: true
+XTerm*VT100.scrollKey: true
+XTerm*VT100.saveLines: 10000
+XTerm*VT100.translations: #override \n\
+    Ctrl Shift <Key>C: copy-selection(CLIPBOARD) \n\
+    Ctrl Shift <Key>V: insert-selection(CLIPBOARD) \n\
+    Ctrl <Key>v: insert-selection(CLIPBOARD) \n\
+    Shift <Key>Insert: insert-selection(CLIPBOARD)

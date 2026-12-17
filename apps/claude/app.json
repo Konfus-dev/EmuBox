@@ -1,7 +1,7 @@
 {
   "name": "Claude",
   "comes_with": "console",
-  "description": "Claude Code, Anthropic's assistant, in a terminal on Batocera itself: ask it to fix or change things here. Downloads itself the first time you open it (needs internet) and asks you to sign in once. Best with a keyboard; without one, click the left stick for the on-screen keyboard. A is Enter, B is Backspace, Start is Esc, Y is Ctrl+C. Select+B hides it, Select+Start closes it.",
+  "description": "Claude Code, Anthropic's assistant, in a terminal on Batocera itself: ask it to fix or change things here. Downloads itself the first time you open it (needs internet) and asks you to sign in once. Best with a keyboard (selecting text copies it, Ctrl+V pastes, the mouse wheel scrolls); without one, click the left stick for the on-screen keyboard. A is Enter, B is Backspace, Start is Esc, Y is Ctrl+C. Select+B hides it, Select+Start closes it.",
   "command": [
     "xterm",
     "-fullscreen",

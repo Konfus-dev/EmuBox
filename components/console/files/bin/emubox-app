@@ -37,6 +37,8 @@ export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=labwc:wlroots
 # A web page an app wants shown (a sign-in, a link) opens in EmuBox's web view: Batocera has no
 # xdg-open and no browser, so nothing opened (bin/emubox-open).
 export BROWSER="$ROOT/bin/emubox-open"
+# The Terminal and Claude apps' xterm: selecting copies, Ctrl+V pastes, the wheel scrolls (lib/xterm.Xresources).
+export XENVIRONMENT="$ROOT/lib/xterm.Xresources"
 case ":$PATH:" in *":$ROOT/bin/shims:"*) ;; *) export PATH="$ROOT/bin/shims:$PATH" ;; esac
 
 # The apps need a D-Bus session of their own (Batocera has none): flatpak's

@@ -1,7 +1,7 @@
 {
   "name": "Terminal",
   "comes_with": "console",
-  "description": "A command line on Batocera itself. Best with a keyboard; without one, click the left stick for the on-screen keyboard. A is Enter, B is Backspace, X is Tab, Y stops a running command (Ctrl+C), LB/RB scroll back. Select+B hides it, Select+Start closes it.",
+  "description": "A command line on Batocera itself. Best with a keyboard (selecting text copies it, Ctrl+V pastes, the mouse wheel scrolls); without one, click the left stick for the on-screen keyboard. A is Enter, B is Backspace, X is Tab, Y stops a running command (Ctrl+C), LB/RB scroll back. Select+B hides it, Select+Start closes it.",
   "command": [
     "xterm",
     "-fullscreen",
