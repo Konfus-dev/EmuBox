@@ -58,6 +58,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--list", action="store_true", help="show what can be installed and what is installed")
     p.add_argument("--remove", nargs="+", metavar="ID", help="take these components off the drive")
     p.add_argument("--backup-games", metavar="FOLDER", help="copy the drive's games into this library folder")
+    p.set_defaults(updating=False)   # set by the installer: updating what is on the drive
     return p
 
 
@@ -184,23 +185,36 @@ class Downloads:
 
 # --- the questions ----------------------------------------------------------------------
 
-def typed_answers(component: Component, args, ask: Prompts) -> dict[str, str]:
+def typed_answers(component: Component, args, ask: Prompts, target: Target | None = None) -> dict[str, str]:
     """What a component needs typed in (a network name, an account). Given ahead with --set or
-    EMUBOX_<ID>_<FIELD>, asked for otherwise."""
+    EMUBOX_<ID>_<FIELD>; otherwise what the drive already has (the last install's answers, or
+    what was set in Batocera's menus) is used, unasked when updating or with --yes, as the
+    answer Enter gives when asking; asked for when there is none."""
     given = dict(item.split("=", 1) for item in args.values if "=" in item)
+    saved = components.saved_answers(component, target) if target else {}
     answers = {}
     for wanted in component.spec.get("ask", []):
         name = f"{component.id}.{wanted['id']}"
         variable = "EMUBOX_" + name.upper().replace(".", "_").replace("-", "_")
+        question = f"  {wanted['question']}"
+        have = saved.get(wanted["id"])
         while True:
+            from_drive = False
             if name in given:
                 answer = given[name]
             elif variable in os.environ:
                 answer = os.environ[variable]
+            elif have is not None and (args.updating or ask.assume_defaults):
+                answer, from_drive = have, True
+                ask.say(f"{question}: {'the saved one' if wanted.get('secret') else have} (kept from the drive)")
             elif wanted.get("secret"):
-                answer = ask.secret(f"  {wanted['question']}")
+                answer = ask.secret(question, saved=have is not None)
+                if not answer and have is not None:
+                    answer = have
+            elif have:
+                answer = ask.text(question, have)
             else:
-                answer = ask.text(f"  {wanted['question']}") if not wanted.get("optional") else ask.text_or_empty(f"  {wanted['question']}")
+                answer = ask.text(question) if not wanted.get("optional") else ask.text_or_empty(question)
             problem = None
             if not answer and not wanted.get("optional"):
                 problem = "This cannot be empty."
@@ -208,6 +222,11 @@ def typed_answers(component: Component, args, ask: Prompts) -> dict[str, str]:
                 problem = wanted.get("reject_message", "That contains a character that cannot be stored.")
             if problem is None:
                 break
+            if from_drive or answer == have:   # what the drive has will not do: ask instead
+                have = None
+                if ask.assume_defaults:
+                    raise Stop(f"{name}: {problem}")
+                continue
             if name in given or variable in os.environ or ask.assume_defaults:
                 raise Stop(f"{name}: {problem}")
             ask.say(f"  {problem}")
@@ -215,8 +234,27 @@ def typed_answers(component: Component, args, ask: Prompts) -> dict[str, str]:
     return answers
 
 
+def set_up_already(component: Component, installed: dict, target: Target) -> bool:
+    """On the drive already: installed by EmuBox, or (a component that only stores what is typed
+    in, like Wi-Fi) with every answer there, set in Batocera's own menus say."""
+    if component.id in installed:
+        return True
+    needed = [w["id"] for w in component.spec.get("ask", []) if not w.get("optional")]
+    return bool(needed) and set(needed) <= set(components.saved_answers(component, target))
+
+
 def choose_components(everything: dict[str, Component], env: Env, args, ask: Prompts) -> list[str]:
     offered = [c for c in everything.values() if not c.hidden and components.available(c, env)]
+    installed = env.target.manifest().get("components", {})
+    there = [c for c in offered if c.id in installed]
+    if args.include is None and there and not ask.assume_defaults:
+        ask.say(f"EmuBox is on this drive already: {', '.join(c.title for c in there)}.")
+        args.updating = ask.yes_no("Update it, keeping your answers and settings? (n: choose again)", True)
+        if args.updating:
+            for component in there:
+                env.answers[component.id] = typed_answers(component, args, ask, env.target)
+            return [c.id for c in there]
+        ask.say()
     if args.include is not None:
         wanted = [i for i in args.include.split(",") if i]
         unknown = [i for i in wanted if i not in {c.id for c in offered}]
@@ -226,12 +264,13 @@ def choose_components(everything: dict[str, Component], env: Env, args, ask: Pro
     else:
         chosen = []
         for component in offered:
-            if ask.yes_no(component.question, component.default):
-                env.answers[component.id] = typed_answers(component, args, ask)
+            default = set_up_already(component, installed, env.target) or (component.default and not installed)
+            if ask.yes_no(component.question, default):
+                env.answers[component.id] = typed_answers(component, args, ask, env.target)
                 chosen.append(component)
         return [c.id for c in chosen]
     for component in chosen:
-        env.answers[component.id] = typed_answers(component, args, ask)
+        env.answers[component.id] = typed_answers(component, args, ask, env.target)
     return [c.id for c in chosen]
 
 
@@ -297,7 +336,7 @@ def ask_library(kind: str, title: str, args, target: Target, downloads: Download
         if not where:
             return None
     if not where:
-        if args.yes or not ask.yes_no(f"Install {title}?", False):
+        if args.yes or args.updating or not ask.yes_no(f"Install {title}?", False):
             return None
         remembered = target.manifest().get("sources", {}).get(kind, "")
         if remembered and not is_url(remembered) and not expand(remembered).is_dir():
@@ -349,7 +388,7 @@ def ask_sounds(args, target: Target, ask: Prompts) -> Path | None:
     if where == "none":
         return None
     if not where:
-        if args.yes:
+        if args.yes or args.updating:
             where = usual
         elif ask.yes_no("Add menu sounds of your own (a folder of sound sets)? Without, EmuBox's own are used", bool(usual)):
             ask.say("  One sub-folder per set, named as it should be listed. In each, any of:")
@@ -470,7 +509,7 @@ def run_install(args, target: Target, ask: Prompts) -> None:
                 libraries.append((title, *picked))
         sounds = ask_sounds(args, target, ask)
         summary(chosen, libraries, target, ask)
-        if not ask.yes_no("Go ahead?", True):
+        if not args.updating and not ask.yes_no("Go ahead?", True):   # updating was the go-ahead
             raise Stop("Nothing was changed.")
 
         ask.say()
@@ -552,7 +591,7 @@ def run_backup(folder: str, args, target: Target, ask: Prompts) -> None:
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     args = parser().parse_args(argv)
-    args.pages, args.ask_for, args.setup_file = [], [], None
+    args.pages, args.ask_for, args.setup_file, args.updating = [], [], None, False
     ask = Prompts(assume_defaults=args.yes or bool(args.setup))
     try:
         ask.say("EmuBox")

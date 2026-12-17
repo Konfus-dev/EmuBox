@@ -14,6 +14,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from xml.etree import ElementTree
 from xml.sax.saxutils import quoteattr
 
 LIVE_ROOT = Path("/userdata")
@@ -395,6 +396,18 @@ class Target:
             self.conf_set("system.services", " ".join(s for s in self.services() if s != name))
 
     # --- EmulationStation settings ------------------------------------------------------
+
+    def es_get(self, name: str) -> str | None:
+        """A setting of the menu program as it is now, or None when it is not set."""
+        path = self.path("system/configs/emulationstation/es_settings.cfg")
+        try:
+            config = ElementTree.fromstring(path.read_text())
+        except (OSError, ElementTree.ParseError):
+            return None
+        for item in config:
+            if item.get("name") == name:
+                return item.get("value")
+        return None
 
     def es_setting(self, name: str, value: str | bool | int) -> None:
         """Set a setting of the menu program (the theme, the scraper account...)."""

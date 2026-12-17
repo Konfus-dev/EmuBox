@@ -517,6 +517,46 @@ class TypedAnswerTests(Drive):
         self.assertIn("backslash", out)
 
 
+class ReinstallTests(Drive):
+    """Installing over an earlier install asks nothing that the drive already answers."""
+
+    def install_first(self):
+        code, out = run(self.root, "--yes", "--with", "discord,wifi", "--set", "wifi.ssid=Home Net", "--set", "wifi.key=p@ss")
+        self.assertEqual(code, 0, out)
+
+    def test_enter_updates_everything_with_the_same_answers(self):
+        self.install_first()
+        code, out = run(self.root, answers="\n")   # one question: update it?
+        self.assertEqual(code, 0, out)
+        self.assertIn("EmuBox is on this drive already: Discord, Wi-Fi.", out)
+        self.assertIn("Network name: Home Net (kept from the drive)", out)
+        self.assertNotIn("Go ahead?", out)
+        self.assertNotIn("p@ss", out)
+        self.assertEqual(self.target.conf_get("wifi.ssid"), "Home Net")
+        self.assertEqual(self.target.conf_get("wifi.key"), "p@ss")
+        self.assertTrue((self.root / "roms/apps/Discord.sh").exists())
+        self.assertFalse((self.root / "themes/emubox").exists())   # nothing new was added
+
+    def test_choosing_again_starts_from_what_is_there(self):
+        self.install_first()
+        code, out = run(self.root, answers="n\n" + "\n" * 40)   # n, then Enter to everything
+        self.assertEqual(code, 0, out)
+        self.assertIn("Network name [Home Net]:", out)
+        self.assertIn("Enter keeps the saved one", out)
+        self.assertEqual(self.target.conf_get("wifi.key"), "p@ss")
+        self.assertTrue((self.root / "roms/apps/Discord.sh").exists())
+        self.assertFalse((self.root / "themes/emubox").exists())   # not there before, so Enter is no
+
+    def test_an_account_set_in_batoceras_menus_is_used(self):
+        self.target.es_setting("ScreenScraperUser", "me & you")
+        self.target.es_setting("ScreenScraperPass", "s3cret")
+        code, out = run(self.root, "--yes", "--with", "scraper")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.target.es_get("ScreenScraperUser"), "me & you")
+        self.assertEqual(self.target.es_get("ScreenScraperPass"), "s3cret")
+        self.assertNotIn("s3cret", out)
+
+
 class LibraryTests(Drive):
     def setUp(self):
         super().setUp()

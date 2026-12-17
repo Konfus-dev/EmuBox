@@ -53,13 +53,15 @@ class Prompts:
             return ""
         return self._read(f"{question} (Enter to skip): ")
 
-    def secret(self, question: str) -> str:
-        """Like text(), but what is typed is not shown. May be left empty."""
+    def secret(self, question: str, saved: bool = False) -> str:
+        """Like text(), but what is typed is not shown. May be left empty; with `saved`,
+        empty means "keep the one there is" (the caller keeps it)."""
         if self.assume_defaults:
             raise NoAnswer(question)
+        hint = "Enter keeps the saved one" if saved else ""
         if sys.stdin.isatty():
-            return getpass.getpass(f"{question} (not shown as you type): ")
-        return self._read(f"{question}: ")
+            return getpass.getpass(f"{question} (not shown as you type{'; ' + hint if hint else ''}): ")
+        return self._read(f"{question}{' (' + hint + ')' if hint else ''}: ")
 
     def choose(self, heading: str, options: list[str]) -> list[int]:
         """Pick any number of options. Returns their positions; everything by default."""

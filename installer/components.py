@@ -165,6 +165,26 @@ def discover(repo: Path) -> dict[str, Component]:
     return {c.id: c for c in found}
 
 
+def saved_answers(component: Component, target: Target) -> dict[str, str]:
+    """What was typed in for this component last time, read back from where it went: the
+    batocera.conf or menu setting whose value is just that answer ("wifi.ssid": "{ssid}").
+    The answer is set the same way in Batocera's own menus, so this also finds what was set
+    there. Only answers that are found are given ("" counts for an optional one)."""
+    spec, found = component.spec, {}
+    for wanted in spec.get("ask", []):
+        placeholder = "{" + wanted["id"] + "}"
+        value = None
+        for settings, read in (("batocera_conf", target.conf_get), ("batocera_defaults", target.conf_get),
+                               ("es_settings", target.es_get), ("es_defaults", target.es_get)):
+            name = next((k for k, v in spec.get(settings, {}).items() if v == placeholder), None)
+            if name is not None:
+                value = read(name)
+                break
+        if value is not None and (value or wanted.get("optional")):
+            found[wanted["id"]] = value
+    return found
+
+
 def available(component: Component, env: Env) -> bool:
     """False when this component makes no sense here (hardware that is not present, say)."""
     check = getattr(component.hooks, "available", None)
